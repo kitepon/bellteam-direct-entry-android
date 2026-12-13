@@ -17,5 +17,7 @@ Open the app: it shows the device public key (SPKI PEM). Register that as `devic
 ## Chrome
 Chrome only hands pages to a third-party autofill service after `chrome://flags/#enable-autofill-virtual-view-structure` is set to Enabled (Chrome 133: "Enabled without any compatibility check"), Chrome is relaunched, and Settings > Autofill services > "Autofill using another service" is chosen. Origin evidence then comes from Chrome (verified live against https://appleid.apple.com).
 
+Chrome 133 does not open a fill session on every focus change (observed on API 36). If no list appears, switch tabs and back, then focus the field again. Verified live: list, select, credential received and the field filled three times; a held-for-20-s selection was not exercised live (the foreground-service hold is covered by the measured freeze and its fix, not by a live slow tap).
+
 ## Safety
 No secret is stored, logged or shown; the only carrier is the in-memory autofill Dataset handed to the OS. The device key never leaves the Android Keystore. Native-app package names are never origin evidence: a page needs an exact HTTPS origin (Chrome supplies it). MIT licensed.
