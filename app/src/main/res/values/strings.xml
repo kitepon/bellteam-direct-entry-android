@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BellTeam Direct Entry</string>
+    <string name="human">Enter it myself</string>
+    <string name="device_hint">Device ID (as registered)</string>
+    <string name="pin_hint">F26 public key (base64)</string>
+    <string name="save">Save</string>
+    <string name="saved">Saved.</string>
+    <string name="invalid">Check the values.</string>
+    <string name="enable">Use as autofill service</string>
+</resources>

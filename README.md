@@ -1,3 +1,18 @@
 # BellTeam Direct Entry (Android)
 
-Standalone AutofillService receiver for BellTeam F26 direct entry (sibling of bellteam-direct-entry-apple). Not part of the public BellTeam app. Design: docs/DESIGN.md. MIT licensed.
+Standalone AutofillService receiver for Android 13+. It is an external client of BellTeam's F26 direct-entry protocol (sibling of [bellteam-direct-entry-apple](https://github.com/kitepon/bellteam-direct-entry-apple)) and is **not** part of the public BellTeam app.
+
+It connects to one private WSS ingress (`wss://<host>/api/auth-mediation/provider`, no query, no cookies), pins F26's Ed25519 public key, proves an enrolled device key, and speaks the end-to-end records of the BellTeam auth-mediation module. The operator picks the offered nonsecret account label in the system autofill list; one use is authorized only by a one-use grant held in BellTeam. A person can take over with 自分で入力する / "Enter it myself" (no credential released). Design, diagrams and port contracts: [docs/DESIGN.md](docs/DESIGN.md).
+
+## Build and test
+```sh
+./gradlew :app:assembleDebug
+BELLTEAM_ROOT=/path/to/BellTeam ./gradlew :app:testDebugUnitTest      # drives the Kotlin client against the real F26 server module (needs node)
+ANDROID_SERIAL=<emulator> ./gradlew :app:connectedDebugAndroidTest   # Keystore and platform crypto on a real image
+```
+
+## Enroll
+Open the app: it shows the device public key (SPKI PEM). Register that as `device_key` through BellTeam's entry program (`grant entry-register ... --device-key-file`), then enter the device id, the F26 public key (`auth-admin entry-pubkey`, raw base64) and the ingress URL, tap Save, and choose the app under "Use as autofill service". Extras `device`, `pin`, `url` on the launch intent prefill the fields; saving always needs a tap.
+
+## Safety
+No secret is stored, logged or shown; the only carrier is the in-memory autofill Dataset handed to the OS. The device key never leaves the Android Keystore. Native-app package names are never origin evidence: a page needs an exact HTTPS origin (Chrome supplies it). MIT licensed.

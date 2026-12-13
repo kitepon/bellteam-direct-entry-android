@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BellTeam Direct Entry</string>
+    <string name="human">自分で入力する</string>
+    <string name="device_hint">端末ID（登録済みのもの）</string>
+    <string name="pin_hint">F26の公開鍵（base64）</string>
+    <string name="save">登録する</string>
+    <string name="saved">登録しました。</string>
+    <string name="invalid">入力内容を確認してください。</string>
+    <string name="enable">自動入力サービスに設定する</string>
+</resources>

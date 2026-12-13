@@ -17,7 +17,7 @@ Standalone OSS AutofillService receiver. External client of BellTeam F26 direct 
    v
  BellTeam private ingress  wss://<host>/api/auth-mediation/provider  ->  F26 claim port
 
- [AuthActivity] (NoDisplay, launched by dataset PendingIntent)  -- select|human --> Slot.session
+ [AuthActivity] (translucent, no UI, launched by dataset PendingIntent)  -- select|human --> Slot.session
    returns EXTRA_AUTHENTICATION_RESULT = Dataset{user,password} | RESULT_CANCELED
 
  [EnrollmentActivity] (launcher) -> [Enrollment] -> device key + Record
@@ -28,8 +28,8 @@ Modules and owners (one owner per row; all code in this repo):
 | Module | Owns | Provides | Uses |
 |---|---|---|---|
 | PageReader | nothing (pure) | `read(AssistStructure) -> Page?` | Android structure API |
-| DirectEntryClient | per-session crypto state (ephemeral X25519, HKDF keys, counters) | `hello(frame)->proof`, `open(frame)->Map`, `seal(Map)->frame`, `publicKeyPem(key)` | JCA only |
-| Enrollment | Record + Ed25519 device key at rest | `load()`, `save(Record)`, `deviceKey()` | Android Keystore (wrapping key), app-private storage |
+| DirectEntryClient | per-session crypto state (ephemeral X25519, HKDF keys, counters) | `hello(frame)->proof`, `open(frame)->Map`, `seal(Map)->frame`, `publicKeyPem(key)` | JCA (X25519, AES-GCM, device-key Ed25519 sign), BouncyCastle lightweight API (server-pin Ed25519 verify only) |
+| EnrollmentStore | Record (app-private prefs) + Ed25519 device key (Android Keystore, non-exportable) | `load()`, `save(Record)`, `deviceKey()` | Android Keystore, app-private storage |
 | DirectEntrySession | the WebSocket and its lifetime | `list()->label`, `select()->Credential`, `human()`, `close()` | DirectEntryClient, Enrollment, OkHttp |
 | Slot | the one pending session (process memory, never persisted) | `put`, `take`, `clear` | none |
 | DirectEntryService | request/response with the OS | autofill service | PageReader, Session, Slot |
@@ -88,17 +88,17 @@ Exits: every state ends by `close()`; Slot holds at most one session, a new requ
 | P4 Enrollment (provided) | `EnrollmentActivity` | deviceID `^[a-z0-9._-]{1,64}$`, serverPin base64 of raw 32 bytes, providerURL `wss` without query/userinfo | saved Record; PEM shown | Enrollment | invalid input -> message, nothing saved |
 | P5 Protocol vector check (dev) | `scripts/interop/run.sh` | BELLTEAM_ROOT checkout | Node F26 server drives the Kotlin client: select+release, wrong origin, domain only, wrong pin | none | build/test failure |
 
-Enrollment contract: the device key is generated once (Ed25519, kept on re-enrollment so a registered `device_key` stays valid), PKCS8 bytes wrapped by a non-exportable Android Keystore AES-GCM key in app-private storage; Record is nonsecret. `EnrollmentActivity` is the only exported component with an intent filter (launcher); optional extras `device`, `pin`, `url` only **prefill** the fields, saving needs a tap. Android 13+ (minSdk 33) so Ed25519/X25519 come from the platform JCA; if the emulator image lacks them, impl adds BouncyCastle for those two primitives only and records that here.
+Enrollment contract: the device key is generated once inside the Android Keystore (Ed25519, non-exportable, kept on re-enrollment so a registered `device_key` stays valid); Record is nonsecret. `EnrollmentActivity` is the only exported component with an intent filter (launcher); optional extras `device`, `pin`, `url` only **prefill** the fields, saving needs a tap. Android 13+ (minSdk 33): X25519 and device-key signing come from the platform. Measured on an API 36 image: no software Ed25519 provider exists (KeyFactory Ed25519 only builds Keystore keys), so verifying the pinned server key uses BouncyCastle's lightweight `Ed25519Signer` for that one call; nothing is registered as a JCA provider.
 
 ## 5. Dataset decisions
 
 - Presentation: RemoteViews with the label text only; datasets carry `setAuthentication` and no values, so the OS holds no credential before selection.
-- Dataset A is the operator's explicit selection (an ordinary tap, which an authenticated operator seat may perform with no secret input). No extra confirm screen: AuthActivity is Theme.NoDisplay and answers immediately.
+- Dataset A is the operator's explicit selection (an ordinary tap, which an authenticated operator seat may perform with no secret input). No extra confirm screen: AuthActivity is translucent (a NoDisplay activity must finish before onResume, which the network call cannot) and answers as soon as F26 replies.
 - Field role: the registered field is the password role. A page without a password field yields no response (the grant is not touched). A username field in the same structure is filled with F26's `user`.
 
 ## 6. Verification plan (de02)
 
-1. Unit: client vectors against the Node F26 interop (P5), PageReader origin cases (exact origin, port, domain-only, two origins, non-ASCII), enrollment validation.
+1. Unit (JVM): client vectors against the Node F26 interop (P5; `BELLTEAM_ROOT=<checkout> ./gradlew :app:testDebugUnitTest`), PageReader origin cases, enrollment validation. Instrumented (`connectedDebugAndroidTest`): Keystore device key, SPKI PEM form, X25519 agreement on a real image.
 2. Build debug APK; install on emulator; enable as autofill service; Sakura registers the device (`entry-register` with the shown PEM, origin of the test page); grant one use; seat taps the dataset in Chrome on the registered origin; credential lands, grant spent, `auth_direct_entry` answers entered/indeterminate per F26 rules; confirm password appears in no log, no file.
 
 ## 7. Out of scope (named, not built)
