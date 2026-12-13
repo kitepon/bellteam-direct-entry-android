@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD)
-          if [ -z "$CHANGED" ] || ! echo "$CHANGED" | grep -qvE '\.(md|txt|png|jpe?g|gif|svg|webp)$|^LICENSE$|^docs/'; then
+          if [ -z "$CHANGED" ] || ! echo "$CHANGED" | grep -qvE '\.(md|txt|png|jpe?g|gif|svg|webp)$|^LICENSE$'; then
             echo "code=false" >> "$GITHUB_OUTPUT"
             echo "Docs/assets-only change; skipping Gradle."
           else
