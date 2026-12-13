@@ -1,0 +1,46 @@
+name: PR Check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check if code changed
+        id: diff
+        shell: bash
+        run: |
+          CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD)
+          if [ -z "$CHANGED" ] || ! echo "$CHANGED" | grep -qvE '\.(md|txt|png|jpe?g|gif|svg|webp)$|^LICENSE$|^docs/'; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "Docs/assets-only change; skipping Gradle."
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.diff.outputs.code == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.diff.outputs.code == 'true'
+
+      - name: Build debug APK
+        if: steps.diff.outputs.code == 'true'
+        run: ./gradlew :app:assembleDebug
+
+      # The F26 interop test self-skips without BELLTEAM_ROOT (no BellTeam checkout in CI).
+      - name: JVM unit tests
+        if: steps.diff.outputs.code == 'true'
+        run: ./gradlew :app:testDebugUnitTest
