@@ -34,6 +34,7 @@ Modules and owners (one owner per row; all code in this repo):
 | Slot | the one pending session (process memory, never persisted) | `put`, `take`, `clear` | none |
 | DirectEntryService | request/response with the OS | autofill service | PageReader, Session, Slot |
 | AuthActivity | the user's selection | returns result to OS | Slot |
+| HoldService | foreground state while a session waits (shortService, <=125 s) | none (started by the service, stopped by AuthActivity or its timer) | none |
 | EnrollmentActivity | operator input, shows device public key PEM | UI | Enrollment |
 
 ## 2. Data flow (one fill)
@@ -76,7 +77,7 @@ Listed --Slot replaced by newer request / 120s expiry / socket closed / OS cance
 Selecting --socket error after select sent--> Closed(RESULT_CANCELED)   // F26 answers indeterminate; spent grant is never restored
 ```
 
-Exits: every state ends by `close()`; Slot holds at most one session, a new request closes the previous one; the Service starts a 125 s timer (F26 expiry 120 s + margin) that closes a Listed session nobody picked; process death closes the socket. Failures are visible as an empty autofill response, never a silent alternative path (no retry, no cached credential, no second route).
+Exits: a cached process is frozen about 10 s after the fill response and its socket dies (measured on API 36), so DirectEntryService starts HoldService (a `shortService` foreground service) while a session is listed; every state ends by `close()`; Slot holds at most one session, a new request closes the previous one; the Service starts a 125 s timer (F26 expiry 120 s + margin) that closes a Listed session nobody picked; process death closes the socket. Failures are visible as an empty autofill response, never a silent alternative path (no retry, no cached credential, no second route).
 
 ## 4. Port contracts
 

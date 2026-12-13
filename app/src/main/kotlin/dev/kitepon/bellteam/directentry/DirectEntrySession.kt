@@ -1,5 +1,6 @@
 package dev.kitepon.bellteam.directentry
 
+import android.util.Log
 import java.security.PrivateKey
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -22,10 +23,11 @@ class DirectEntrySession(record: Record, deviceKey: PrivateKey, services: List<E
     private val client = DirectEntryClient(record.deviceID, deviceKey, serverKey, services)
     private var challenge: String? = null
     private val socket: WebSocket = http.newWebSocket(Request.Builder().url(record.providerURL).build(), object : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) { Log.i("DirectEntry", "socket open") }
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) { inbox.add(bytes.toByteArray()) }
         override fun onMessage(webSocket: WebSocket, text: String) { inbox.add(text.toByteArray()) }
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { inbox.add(Closed) }
-        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { inbox.add(Closed) }
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { Log.i("DirectEntry", "socket failed: " + t.javaClass.simpleName + " http=" + response?.code); inbox.add(Closed) }
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { inbox.add(Closed) }
     })
 
@@ -39,6 +41,7 @@ class DirectEntrySession(record: Record, deviceKey: PrivateKey, services: List<E
     /** Connects, pins the server, proves the device key and returns the nonsecret label of the one pending request. */
     fun list(): String {
         send(client.hello(receive(5000)))
+        Log.i("DirectEntry", "proof sent")
         val m = client.open(receive(5000))
         val label = m["label"]; val challenge = m["challenge"]
         if (m["t"] != "list" || label == null || challenge == null) throw ProtocolViolation()

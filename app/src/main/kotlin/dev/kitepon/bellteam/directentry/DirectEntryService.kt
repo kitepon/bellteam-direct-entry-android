@@ -36,15 +36,19 @@ class DirectEntryService : AutofillService() {
 
     private fun respond(request: FillRequest): FillResponse? {
         val store = EnrollmentStore(this)
-        val record = store.load() ?: return null
+        val record = store.load() ?: return stage("not enrolled")
         val structure = request.fillContexts.last().structure
         val roots = (0 until structure.windowNodeCount).map { adapt(structure.getWindowNodeAt(it).rootViewNode) }
-        val page = PageReader.read(roots) ?: return null
+        val page = PageReader.read(roots) ?: return stage("no password field")
+        // A frozen process loses its socket within about 10 s of the fill response, so hold it until the operator picks or F26 expires.
+        startForegroundService(Intent(this, HoldService::class.java))
         val key = store.deviceKey()
         val session = DirectEntrySession(record, key.private, page.services, Base64.getDecoder().decode(record.serverPin))
-        val label = try { session.list() } catch (e: Exception) { session.close(); throw e }
+        stage("listing for " + (directEntryOrigin(page.services) ?: "no https origin"))
+        val label = try { session.list() } catch (e: Exception) { session.close(); stopService(Intent(this, HoldService::class.java)); throw e }
         val token = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         val passwordId = page.passwordId as AutofillId; val userId = page.userId as AutofillId?
+        Log.i("DirectEntry", "listed; offering datasets")
         Slot.put(Slot.Pending(token, session, label, userId, passwordId))
         // F26 reservation lasts 120 s; a session nobody picked is closed shortly after.
         Handler(Looper.getMainLooper()).postDelayed({ Slot.expire(token) }, 125_000)
@@ -53,6 +57,9 @@ class DirectEntryService : AutofillService() {
             .addDataset(dataset(getString(R.string.human), token, "human", 1, userId, passwordId))
             .build()
     }
+
+    /** Stage names and the origin only: never a frame, label or value. */
+    private fun stage(text: String): FillResponse? { Log.i("DirectEntry", text); return null }
 
     @Suppress("DEPRECATION") // the RemoteViews builder is the one that works on every supported API without per-field Presentations
     private fun dataset(text: String, token: String, action: String, code: Int, userId: AutofillId?, passwordId: AutofillId): Dataset {

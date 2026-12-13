@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">BellTeam Direct Entry</string>
+    <string name="waiting">自動入力の候補から選ぶのを待っています</string>
     <string name="human">自分で入力する</string>
     <string name="device_hint">端末ID（登録済みのもの）</string>
     <string name="pin_hint">F26の公開鍵（base64）</string>
